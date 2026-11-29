@@ -95,6 +95,9 @@ main{padding:0 12px 40px}
 .phead .pbtns{display:flex;gap:6px}
 .phead .btn{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35)}
 .movebar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;margin:-2px 0 6px;border-left:3px solid var(--acc);font-size:13px;color:var(--mut)}
+.scaleform{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;background:var(--card)}
+.scaleform select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit}
+.srow .lg.scale{background:var(--acc);color:#fff;border-color:var(--acc)}
 .addpart{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
 .lghead{position:sticky;top:0;background:var(--bg);font-size:12px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.04em;padding:10px 2px 4px}
 .lghead span{color:var(--mut);font-weight:400}
@@ -252,10 +255,10 @@ const NEW_LANG="__new__";
 let overrides={};
 try{overrides=JSON.parse(localStorage.getItem(OV_KEY)||"{}")}catch(e){}
 const saveOv=()=>{try{localStorage.setItem(OV_KEY,JSON.stringify(overrides))}catch(e){};queueState()};
-let userSongs=[], songs=[], state={q:"",lang:"All",mode:"songs",setId:null,picking:false,pickQ:"",pickLang:"all",pickPart:null,pickScope:"all",pickPool:[],moveKey:null,addingPart:false,renaming:false}, curId=null, editing=null;
+let userSongs=[], songs=[], state={q:"",lang:"All",mode:"songs",setId:null,picking:false,pickQ:"",pickLang:"all",pickPart:null,pickScope:"all",pickPool:[],moveKey:null,newScale:null,editPart:null,addingPart:false,renaming:false}, curId=null, editing=null;
 const SET_KEY="songbook-setlists-v1";
 let setlists=[]; try{setlists=JSON.parse(localStorage.getItem(SET_KEY)||"[]")}catch(e){}
-const saveSets=()=>{try{localStorage.setItem(SET_KEY,JSON.stringify(setlists))}catch(e){};queueState()};
+const saveSets=()=>{try{localStorage.setItem(SET_KEY,JSON.stringify(setlists))}catch(e){};try{queueState()}catch(e){}};
 /* setlists that ship with the app: added once per phone, then yours to rename, edit or delete */
 const DEFAULT_SETLISTS=[{"id": "s1795326110683", "name": "Nov 22, 2026 Demonic Dreams Special Sunday", "songIds": ["u1795279960357", "u1795294330102", "u1795326243955", "u1795326672895", "b64", "u1795348242007"]}];
 (function seedSetlists(){
@@ -490,17 +493,23 @@ function openSong(id){
   $("vmeta").textContent=[s.key&&("Key "+s.key),s.language].filter(Boolean).join(" · ");
   $("vimg").src=s.src; $("vimg").alt=s.title;
   setView("photo"); setTransposeFor(s);
+  const ex=playQueue&&playExtras?playExtras[playIdx]:null;
+  if(ex&&s.chords&&songKeyIdx(s)!==null){          // scale section: open in the leader's / pastor's scale
+    tIdx=ex.scale;$("tkey").value=String(tIdx);renderChordText();setView("chords");
+    $("vmeta").textContent=[s.key&&("Key "+s.key),s.language,ex.label].filter(Boolean).join(" · ");
+  }
   $("viewer").hidden=false; $("viewer").querySelector(".vbody").scrollTop=0;
   if(!navStack.includes("song"))pushLayer("song");
 }
-function closeSongRaw(){$("viewer").hidden=true;$("vimg").removeAttribute("src");curId=null;playQueue=null;$("pnav").hidden=true}
+function closeSongRaw(){$("viewer").hidden=true;$("vimg").removeAttribute("src");curId=null;playQueue=null;playExtras=null;$("pnav").hidden=true}
 function updatePnav(){
   $("pcount").textContent=`${playIdx+1} of ${playQueue.length}`;
   $("pprev").disabled=playIdx<=0;$("pnext").disabled=playIdx>=playQueue.length-1;
 }
 let playForce=null;
-function startPlay(queueIds,idx){
-  playQueue=queueIds; playForce=idx; openSong(queueIds[idx]);
+let playExtras=null;
+function startPlay(queueIds,idx,extras){
+  playQueue=queueIds; playExtras=extras||null; playForce=idx; openSong(queueIds[idx]);
 }
 function stepPlay(d){const n=playIdx+d; if(playQueue&&n>=0&&n<playQueue.length){playForce=n;openSong(playQueue[n])}}
 
@@ -680,8 +689,31 @@ function partLayout(set,part,ids){
   return part.kind==="ministration"?{groups:[{lang:null,idxs:ids.map((_,i)=>i)}]}:setLayout(set,ids);
 }
 function partPlay(set,part){const ids=partIds(part);return partLayout(set,part,ids).groups.flatMap(g=>g.idxs.map(i=>ids[i]))}
-function fullQueue(set){return partsOf(set).flatMap(p=>partPlay(set,p))}
-const PRESETS=[["Morning Service","songs"],["Morning Ministration","ministration"],["Evening Service","songs"],["Evening Ministration","ministration"]];
+function queueFor(set,parts){      // ids to play, plus the scale each one should open in
+  const ids=[],extras=[];
+  parts.forEach(p=>partPlay(set,p).forEach(id=>{ids.push(id);extras.push(p.kind==="scale"?{scale:p.scaleIdx,label:p.name}:null)}));
+  return {ids,extras};
+}
+function fullQueue(set){return queueFor(set,partsOf(set)).ids}
+const PRESETS=[["Praise Songs","songs"],["Worship Songs","songs"],["Morning Service","songs"],["Morning Ministration","ministration"],["Evening Service","songs"],["Evening Ministration","ministration"]];
+const ALL_FOUR=["Morning Service","Morning Ministration","Evening Service","Evening Ministration"];
+const SCALE_LABELS=["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+const scaleName=p=>{const who=p.who||"Scale",l=p.leader||"";const lead=!l?who:(l.toLowerCase().includes(who.toLowerCase())?l:who+": "+l);return `${lead} · Scale ${SCALE_LABELS[p.scaleIdx]||""}`};
+function songKeyIdx(sg){const m=(sg.key||"").match(/^([A-G](?:#|b)?)/);return m&&IDX[m[1]]!==undefined?IDX[m[1]]:null}
+function scaleTag(part,sg){      // e.g. "E → G" or "Em → Gm"
+  const k=songKeyIdx(sg);if(k===null)return "no key";
+  const minor=/^[A-G](?:#|b)?m(?!aj)/.test(sg.key||"");
+  return `${sg.key} → ${SCALE_LABELS[part.scaleIdx]}${minor?"m":""}`;
+}
+function addScalePart(set,who,leader,scaleIdx){
+  partsOf(set);
+  if(set.parts.length===1&&set.parts[0].name==="Songs"&&!set.parts[0].songIds.length)set.parts=[];
+  const part={id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),kind:"scale",who,leader,scaleIdx,songIds:[]};
+  part.name=scaleName(part);
+  if(set.parts.some(p=>p.name.toLowerCase()===part.name.toLowerCase()))return false;
+  set.parts.push(part);return true;
+}
+function scaleOptions(sel){return SCALE_LABELS.map((l,i)=>`<option value="${i}" ${i===sel?"selected":""}>${l}</option>`).join("")}
 function addPart(set,name,kind){
   partsOf(set);
   // a brand-new empty default section is replaced instead of left behind
@@ -703,27 +735,31 @@ function renderSetsRaw(){
   }
   const parts=partsOf(set);syncLegacy(set);
   const all=allSetIds(set);
-  let h=`<div class="dhead"><button class="btn" id="setBack">&larr; All setlists</button><button class="btn" id="setRename">Rename</button><button class="btn del" id="setDel">Delete</button></div>
+  let h=`<div class="dhead"><button class="btn" id="setBack">&larr; All setlists</button><button class="btn" id="setNew">+ New setlist</button><button class="btn" id="setRename">Rename</button><button class="btn del" id="setDel">Delete</button></div>
   ${state.renaming?`<div class="newset"><input id="renameInput" value="${esc(set.name)}" maxlength="80" autocomplete="off"><button class="btn pri" id="renameSave">Save</button><button class="btn" id="renameCancel">Cancel</button></div>`:`<h2 class="sname">${esc(set.name)}</h2>`}
   ${all.length?`<div class="hint" style="margin:2px 0 6px">${esc(langSummary(all))}</div>`:""}
   <div class="setbtns"><button class="btn pri" id="setPlay" ${all.length?"":"disabled"}>&#9654; Play setlist</button><button class="btn" id="setShare" ${all.length?"":"disabled"}>Share</button><button class="btn ${setGrouped(set)?"pri":""}" id="setGroup">${setGrouped(set)?"Grouped by language":"Group by language"}</button><button class="btn" id="partNew">${state.addingPart?"Close":"+ Add section"}</button></div>`;
   if(state.addingPart){
     h+=`<div class="addpart"><div class="hint" style="margin:0 0 6px">Add a section to this setlist:</div><div class="chips">`+
       PRESETS.map(([n,k])=>`<button type="button" class="chip" data-preset="${esc(n)}" data-kind="${k}">${esc(n)}</button>`).join("")+
-      `<button type="button" class="chip" data-preset="ALL">Morning + Evening (all 4)</button></div>
+      `<button type="button" class="chip" data-preset="ALL">Morning + Evening (all 4)</button><button type="button" class="chip" data-scalepreset="Worship Leader">Worship Leader scale songs</button><button type="button" class="chip" data-scalepreset="Pastor">Pastor scale songs</button></div>
+      ${state.newScale?`<div class="scaleform"><div class="hint" style="margin:0 0 6px">${esc(state.newScale)} scale songs: songs in this section open transposed to their scale.</div><div class="newset"><input id="scaleLeader" placeholder="${esc(state.newScale)} name (optional)" maxlength="40" autocomplete="off"><select id="scaleKey" aria-label="Scale">${scaleOptions(0)}</select><button class="btn pri" id="scaleAdd">Add</button></div></div>`:""}
       <div class="newset" style="margin-top:8px"><input id="partName" placeholder="Or a custom name" maxlength="60" autocomplete="off"><button class="btn" id="partCustomSongs">Songs</button><button class="btn" id="partCustomMin">Ministration</button></div></div>`;
   }
   parts.forEach(part=>{
     const ids=partIds(part),min=part.kind==="ministration";
     const picking=state.picking&&state.pickPart===part.id;
-    h+=`<div class="phead ${min?"min":""}"><span class="pn">${esc(part.name)}</span><span class="pc">${min?"ministration · ":""}${ids.length}</span><span class="pbtns"><button class="btn sm" data-ppl="${esc(part.id)}" ${ids.length?"":"disabled"} title="Play this section">&#9654;</button><button class="btn sm" data-padd="${esc(part.id)}">${picking?"Done":"+ Add songs"}</button><button class="btn sm del" data-pdel="${esc(part.id)}" title="Remove section">&times;</button></span></div>`;
+    h+=`<div class="phead ${min?"min":""}"><span class="pn">${esc(part.name)}</span><span class="pc">${min?"ministration · ":""}${ids.length}</span><span class="pbtns">${part.kind==="scale"?`<button class="btn sm" data-pedit="${esc(part.id)}" title="Change name or scale">&#9998;</button>`:""}<button class="btn sm" data-ppl="${esc(part.id)}" ${ids.length?"":"disabled"} title="Play this section">&#9654;</button><button class="btn sm" data-padd="${esc(part.id)}">${picking?"Done":"+ Add songs"}</button><button class="btn sm del" data-pdel="${esc(part.id)}" title="Remove section">&times;</button></span></div>`;
+    if(part.kind==="scale"&&state.editPart===part.id){
+      h+=`<div class="scaleform"><div class="newset"><input id="editLeader" value="${esc(part.leader||"")}" placeholder="${esc(part.who)} name" maxlength="40" autocomplete="off"><select id="editKey" aria-label="Scale">${scaleOptions(part.scaleIdx)}</select><button class="btn pri" id="editSave" data-pp="${esc(part.id)}">Save</button></div></div>`;
+    }
     if(!ids.length&&!picking)h+=`<div class="empty" style="padding:8px 0">No songs yet.</div>`;
     const view=partLayout(set,part,ids);let n=0;
     view.groups.forEach(g=>{
       if(g.lang)h+=`<div class="lghead">[ ${esc(g.lang)} ] <span>${g.idxs.length}</span></div>`;
       g.idxs.forEach((i,pos)=>{
         const sg=songs.find(x=>x.id===ids[i]);n++;
-        h+=`<div class="srow"><span class="n">${n}</span><button class="stitle" data-open="${i}" data-pp="${esc(part.id)}">${esc(sg.title)}</button>${g.lang?"":`<span class="lg">${esc(sg.language||"")}</span>`}<button class="btn sm" data-up="${i}" data-pp="${esc(part.id)}" ${pos===0?"disabled":""}>&uarr;</button><button class="btn sm" data-down="${i}" data-pp="${esc(part.id)}" ${pos===g.idxs.length-1?"disabled":""}>&darr;</button><button class="btn sm" data-mv="${i}" data-pp="${esc(part.id)}" title="Move to another section">&#8644;</button><button class="btn sm del" data-rm="${i}" data-pp="${esc(part.id)}">&times;</button></div>`;
+        h+=`<div class="srow"><span class="n">${n}</span><button class="stitle" data-open="${i}" data-pp="${esc(part.id)}">${esc(sg.title)}</button>${part.kind==="scale"?`<span class="lg scale">${esc(scaleTag(part,sg))}</span>`:(g.lang?"":`<span class="lg">${esc(sg.language||"")}</span>`)}<button class="btn sm" data-up="${i}" data-pp="${esc(part.id)}" ${pos===0?"disabled":""}>&uarr;</button><button class="btn sm" data-down="${i}" data-pp="${esc(part.id)}" ${pos===g.idxs.length-1?"disabled":""}>&darr;</button><button class="btn sm" data-mv="${i}" data-pp="${esc(part.id)}" title="Move to another section">&#8644;</button><button class="btn sm del" data-rm="${i}" data-pp="${esc(part.id)}">&times;</button></div>`;
         if(state.moveKey===part.id+":"+i){
           const others=parts.filter(q=>q.id!==part.id);
           h+=`<div class="movebar">${others.length?"Move to: "+others.map(q=>`<button type="button" class="chip" data-moveto="${esc(q.id)}">${esc(q.name)}</button>`).join(""):"Add another section first."}</div>`;
@@ -751,6 +787,18 @@ $("sets").addEventListener("keydown",e=>{
   if(e.key==="Enter"){e.preventDefault();saveRename()}
   else if(e.key==="Escape"){state.renaming=false;renderSets()}
 });
+function createSetlist(){
+  const inp=$("newName");if(!inp)return;
+  const n=inp.value.trim();
+  if(!n){msg("Type a name for the setlist first.");inp.focus();return}
+  try{
+    const s={id:"s"+Date.now()+Math.random().toString(36).slice(2,5),name:n,songIds:[]};
+    partsOf(s);setlists.push(s);saveSets();
+    state.setId=s.id;state.picking=false;state.addingPart=false;state.renaming=false;
+    renderSets();msg('Setlist "'+n+'" created. Tap + Add section to start.');
+  }catch(err){msg("Could not create the setlist: "+(err.message||err))}
+}
+$("sets").addEventListener("keydown",e=>{if(e.target.id==="newName"&&e.key==="Enter"){e.preventDefault();createSetlist()}});
 function curPart(set,id){return partsOf(set).find(p=>p.id===id)}
 function setPartSongs(partId,fn){
   const set=curSet();if(!set)return;const part=curPart(set,partId);if(!part)return;
@@ -760,11 +808,8 @@ $("modes").addEventListener("click",e=>{const b=e.target.closest("button");if(b)
 $("sets").addEventListener("click",e=>{
   const t=e.target.closest("button"); if(!t)return;
   const set=curSet();
-  if(t.id==="newBtn"){
-    const n=$("newName").value.trim(); if(!n)return;
-    const s={id:"s"+Date.now(),name:n,songIds:[]};
-    partsOf(s);setlists.push(s);saveSets();state.setId=s.id;renderSets();return;
-  }
+  if(t.id==="newBtn"){createSetlist();return}
+  if(t.id==="setNew"){state.setId=null;state.picking=false;state.addingPart=false;state.renaming=false;renderSets();const i=$("newName");if(i)i.focus();return}
   if(t.dataset.set){state.setId=t.dataset.set;state.picking=false;state.addingPart=false;renderSets();return}
   if(!set)return;
   if(t.dataset.pl!==undefined||t.dataset.scope!==undefined)return;   // chips are handled below
@@ -780,10 +825,22 @@ $("sets").addEventListener("click",e=>{
   }
   if(t.id==="setShare"){shareSet();return}
   if(t.id==="setGroup"){set.group=!setGrouped(set);saveSets();renderSets();return}
-  if(t.id==="setPlay"){const q=fullQueue(set);if(q.length)startPlay(q,0);return}
+  if(t.id==="setPlay"){const q=queueFor(set,partsOf(set));if(q.ids.length)startPlay(q.ids,0,q.extras);return}
   if(t.id==="partNew"){state.addingPart=!state.addingPart;renderSets();return}
+  if(t.dataset.scalepreset!==undefined){state.newScale=t.dataset.scalepreset;renderSets();const i=$("scaleLeader");if(i)i.focus();return}
+  if(t.id==="scaleAdd"){
+    const who=state.newScale||"Worship Leader",leader=($("scaleLeader").value||"").trim(),idx=Number($("scaleKey").value);
+    if(!addScalePart(set,who,leader,idx))msg("That section already exists.");
+    state.newScale=null;state.addingPart=false;saveSets();renderSets();return;
+  }
+  if(t.dataset.pedit!==undefined){state.editPart=state.editPart===t.dataset.pedit?null:t.dataset.pedit;renderSets();return}
+  if(t.id==="editSave"){
+    const part=curPart(set,t.dataset.pp);
+    if(part){part.leader=($("editLeader").value||"").trim();part.scaleIdx=Number($("editKey").value);part.name=scaleName(part)}
+    state.editPart=null;saveSets();renderSets();msg("Section updated.");return;
+  }
   if(t.dataset.preset!==undefined){
-    if(t.dataset.preset==="ALL")PRESETS.forEach(([n,k])=>addPart(set,n,k));
+    if(t.dataset.preset==="ALL")ALL_FOUR.forEach(n=>addPart(set,n,/Ministration/.test(n)?"ministration":"songs"));
     else if(!addPart(set,t.dataset.preset,t.dataset.kind))msg("That section already exists.");
     state.addingPart=false;saveSets();renderSets();return;
   }
@@ -822,7 +879,7 @@ $("sets").addEventListener("click",e=>{
     }
     renderSets();return;
   }
-  if(t.dataset.ppl!==undefined){const part=curPart(set,t.dataset.ppl);const q=part?partPlay(set,part):[];if(q.length)startPlay(q,0);return}
+  if(t.dataset.ppl!==undefined){const part=curPart(set,t.dataset.ppl);const q=part?queueFor(set,[part]):{ids:[],extras:[]};if(q.ids.length)startPlay(q.ids,0,q.extras);return}
   const part=t.dataset.pp?curPart(set,t.dataset.pp):null;
   if(!part)return;
   if(t.dataset.open!==undefined){
@@ -830,7 +887,7 @@ $("sets").addEventListener("click",e=>{
     let off=0;for(const p of partsOf(set)){if(p.id===part.id)break;off+=partPlay(set,p).length}
     // position of this exact song inside its section's play order
     const lay=partLayout(set,part,ids).groups.flatMap(g=>g.idxs);
-    startPlay(fullQueue(set),off+Math.max(0,lay.indexOf(raw)));return;
+    const Q=queueFor(set,partsOf(set));startPlay(Q.ids,off+Math.max(0,lay.indexOf(raw)),Q.extras);return;
   }
   if(t.dataset.up!==undefined||t.dataset.down!==undefined){
     const up=t.dataset.up!==undefined,i=Number(up?t.dataset.up:t.dataset.down);
@@ -1078,7 +1135,7 @@ async function shareSet(){
   const set=curSet(); if(!set)return;
   const blocks=partsOf(set).filter(p=>partIds(p).length).map(part=>{
     const ids=partIds(part),view=partLayout(set,part,ids);let n=0;
-    const line=id=>{const sg=songs.find(x=>x.id===id);n++;return `${n}. ${sg.title}${sg.key?" (Key "+sg.key+")":""}`};
+    const line=id=>{const sg=songs.find(x=>x.id===id);n++;return `${n}. ${sg.title}${part.kind==="scale"?" ("+scaleTag(part,sg)+")":(sg.key?" (Key "+sg.key+")":"")}`};
     const body=view.groups.map(g=>(g.lang?`[ ${g.lang} ]\n`:"")+g.idxs.map(i=>line(ids[i])).join("\n")).join("\n\n");
     return (partsOf(set).length>1||part.name!=="Songs"?part.name.toUpperCase()+"\n":"")+body;
   });
