@@ -98,6 +98,8 @@ main{padding:0 12px 40px}
 .scaleform{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;background:var(--card)}
 .scaleform select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit}
 .srow .lg.scale{background:var(--acc);color:#fff;border-color:var(--acc)}
+.ver{text-align:center;font-size:12px;color:var(--mut);padding:6px 0 2px}
+.ver b{font-weight:600}
 .addpart{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
 .lghead{position:sticky;top:0;background:var(--bg);font-size:12px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.04em;padding:10px 2px 4px}
 .lghead span{color:var(--mut);font-weight:400}
@@ -167,6 +169,7 @@ main{padding:0 12px 40px}
     <button class="btn" id="restoreBtn">Import backup</button>
     <input type="file" id="restoreFile" accept=".json,application/json" hidden>
   </div>
+  <div class="ver" id="appVer"></div>
   <div id="msg"></div>
   <div id="sync"></div>
 </main>
@@ -1195,7 +1198,14 @@ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=
 window.addEventListener("appinstalled",()=>{installEvt=null;$("installBtn").hidden=true});
 $("installBtn").addEventListener("click",async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;$("installBtn").hidden=true});
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol)){
-  window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+  window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(reg=>{
+    reg.addEventListener("updatefound",()=>{
+      const nw=reg.installing;if(!nw)return;
+      nw.addEventListener("statechange",()=>{
+        if(nw.state==="installed"&&navigator.serviceWorker.controller)showVersion(true);
+      });
+    });
+  }).catch(()=>{}));
 }
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 
@@ -1280,6 +1290,14 @@ function cbReset(){CB.root=null;CB.type="";CB.bass=null;CB.row=[];CB.end="";cbKe
   $("fk").addEventListener("input",cbKeyChips);
   cbReset();
 })();
+
+/* ---------- app version (keep in step with VERSION in sw.js) ---------- */
+const APP_VERSION="15";
+function showVersion(updateReady){
+  const el=$("appVer");if(!el)return;
+  el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
+}
+showVersion(false);
 
 /* ---------- start ---------- */
 (async()=>{
