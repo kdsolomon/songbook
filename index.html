@@ -100,6 +100,9 @@ main{padding:0 12px 40px}
 .srow .lg.scale{background:var(--acc);color:#fff;border-color:var(--acc)}
 .ver{text-align:center;font-size:12px;color:var(--mut);padding:6px 0 2px}
 .ver b{font-weight:600}
+.ptoggle{background:none;border:0;color:inherit;font:inherit;font-weight:700;text-align:left;cursor:pointer;padding:0;width:100%}
+.psum{font-size:12px;color:var(--mut);padding:2px 10px 0}
+button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:700}
 .addpart{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
 .lghead{position:sticky;top:0;background:var(--bg);font-size:12px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.04em;padding:10px 2px 4px}
 .lghead span{color:var(--mut);font-weight:400}
@@ -711,7 +714,7 @@ function scaleTag(part,sg){      // e.g. "E → G" or "Em → Gm"
 function addScalePart(set,who,leader,scaleIdx){
   partsOf(set);
   if(set.parts.length===1&&set.parts[0].name==="Songs"&&!set.parts[0].songIds.length)set.parts=[];
-  const part={id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),kind:"scale",who,leader,scaleIdx,songIds:[]};
+  const part={id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),kind:"scale",who,leader,scaleIdx,songIds:[],open:true};
   part.name=scaleName(part);
   if(set.parts.some(p=>p.name.toLowerCase()===part.name.toLowerCase()))return false;
   set.parts.push(part);return true;
@@ -722,7 +725,7 @@ function addPart(set,name,kind){
   // a brand-new empty default section is replaced instead of left behind
   if(set.parts.length===1&&set.parts[0].name==="Songs"&&!set.parts[0].songIds.length)set.parts=[];
   if(set.parts.some(p=>p.name.toLowerCase()===name.toLowerCase()))return false;
-  set.parts.push({id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name,kind,songIds:[]});
+  set.parts.push({id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name,kind,songIds:[],open:true});
   return true;
 }
 function renderSetsRaw(){
@@ -741,7 +744,7 @@ function renderSetsRaw(){
   let h=`<div class="dhead"><button class="btn" id="setBack">&larr; All setlists</button><button class="btn" id="setNew">+ New setlist</button><button class="btn" id="setRename">Rename</button><button class="btn del" id="setDel">Delete</button></div>
   ${state.renaming?`<div class="newset"><input id="renameInput" value="${esc(set.name)}" maxlength="80" autocomplete="off"><button class="btn pri" id="renameSave">Save</button><button class="btn" id="renameCancel">Cancel</button></div>`:`<h2 class="sname">${esc(set.name)}</h2>`}
   ${all.length?`<div class="hint" style="margin:2px 0 6px">${esc(langSummary(all))}</div>`:""}
-  <div class="setbtns"><button class="btn pri" id="setPlay" ${all.length?"":"disabled"}>&#9654; Play setlist</button><button class="btn" id="setShare" ${all.length?"":"disabled"}>Share</button><button class="btn ${setGrouped(set)?"pri":""}" id="setGroup">${setGrouped(set)?"Grouped by language":"Group by language"}</button><button class="btn" id="partNew">${state.addingPart?"Close":"+ Add section"}</button></div>`;
+  <div class="setbtns"><button class="btn pri" id="setPlay" ${all.length?"":"disabled"}>&#9654; Play setlist</button><button class="btn" id="setShare" ${all.length?"":"disabled"}>Share</button><button class="btn ${setGrouped(set)?"pri":""}" id="setGroup">${setGrouped(set)?"Grouped by language":"Group by language"}</button><button class="btn" id="partNew">${state.addingPart?"Close":"+ Add section"}</button>${parts.length>1||all.length?`<button class="btn" id="setToggleAll">${parts.every(p=>p.open===true)?"Collapse all":"Expand all"}</button>`:""}</div>`;
   if(state.addingPart){
     h+=`<div class="addpart"><div class="hint" style="margin:0 0 6px">Add a section to this setlist:</div><div class="chips">`+
       PRESETS.map(([n,k])=>`<button type="button" class="chip" data-preset="${esc(n)}" data-kind="${k}">${esc(n)}</button>`).join("")+
@@ -752,14 +755,18 @@ function renderSetsRaw(){
   parts.forEach(part=>{
     const ids=partIds(part),min=part.kind==="ministration";
     const picking=state.picking&&state.pickPart===part.id;
-    h+=`<div class="phead ${min?"min":""}"><span class="pn">${esc(part.name)}</span><span class="pc">${min?"ministration · ":""}${ids.length}</span><span class="pbtns">${part.kind==="scale"?`<button class="btn sm" data-pedit="${esc(part.id)}" title="Change name or scale">&#9998;</button>`:""}<button class="btn sm" data-ppl="${esc(part.id)}" ${ids.length?"":"disabled"} title="Play this section">&#9654;</button><button class="btn sm" data-padd="${esc(part.id)}">${picking?"Done":"+ Add songs"}</button><button class="btn sm del" data-pdel="${esc(part.id)}" title="Remove section">&times;</button></span></div>`;
+    const isOpen=picking||(state.moveKey||"").startsWith(part.id+":")||state.editPart===part.id||part.open===true;
+    h+=`<div class="phead ${min?"min":""}"><span class="pn"><button type="button" class="ptoggle" data-ptoggle="${esc(part.id)}" aria-expanded="${isOpen}">${isOpen?"&#9662;":"&#9656;"} ${esc(part.name)}</button></span><span class="pc">${min?"ministration · ":""}${ids.length}</span><span class="pbtns">${part.kind==="scale"?`<button class="btn sm" data-pedit="${esc(part.id)}" title="Change name or scale">&#9998;</button>`:""}<button class="btn sm" data-ppl="${esc(part.id)}" ${ids.length?"":"disabled"} title="Play this section">&#9654;</button><button class="btn sm" data-padd="${esc(part.id)}">${picking?"Done":"+ Add songs"}</button><button class="btn sm del" data-pdel="${esc(part.id)}" title="Remove section">&times;</button></span></div>`;
     if(part.kind==="scale"&&state.editPart===part.id){
       h+=`<div class="scaleform"><div class="newset"><input id="editLeader" value="${esc(part.leader||"")}" placeholder="${esc(part.who)} name" maxlength="40" autocomplete="off"><select id="editKey" aria-label="Scale">${scaleOptions(part.scaleIdx)}</select><button class="btn pri" id="editSave" data-pp="${esc(part.id)}">Save</button></div></div>`;
     }
+    if(!isOpen){h+=`<div class="psum">${ids.length?esc(langSummary(ids)):"No songs yet"}</div>`;return}
     if(!ids.length&&!picking)h+=`<div class="empty" style="padding:8px 0">No songs yet.</div>`;
     const view=partLayout(set,part,ids);let n=0;
     view.groups.forEach(g=>{
-      if(g.lang)h+=`<div class="lghead">[ ${esc(g.lang)} ] <span>${g.idxs.length}</span></div>`;
+      const lk=part.id+"|"+(g.lang||""),langClosed=!!g.lang&&(set.closedLangs||[]).includes(lk);
+      if(g.lang)h+=`<button type="button" class="lghead lgtoggle" data-lgtoggle="${esc(lk)}">${langClosed?"&#9656;":"&#9662;"} [ ${esc(g.lang)} ] <span>${g.idxs.length}</span></button>`;
+      if(langClosed)return;
       g.idxs.forEach((i,pos)=>{
         const sg=songs.find(x=>x.id===ids[i]);n++;
         h+=`<div class="srow"><span class="n">${n}</span><button class="stitle" data-open="${i}" data-pp="${esc(part.id)}">${esc(sg.title)}</button>${part.kind==="scale"?`<span class="lg scale">${esc(scaleTag(part,sg))}</span>`:(g.lang?"":`<span class="lg">${esc(sg.language||"")}</span>`)}<button class="btn sm" data-up="${i}" data-pp="${esc(part.id)}" ${pos===0?"disabled":""}>&uarr;</button><button class="btn sm" data-down="${i}" data-pp="${esc(part.id)}" ${pos===g.idxs.length-1?"disabled":""}>&darr;</button><button class="btn sm" data-mv="${i}" data-pp="${esc(part.id)}" title="Move to another section">&#8644;</button><button class="btn sm del" data-rm="${i}" data-pp="${esc(part.id)}">&times;</button></div>`;
@@ -829,6 +836,13 @@ $("sets").addEventListener("click",e=>{
   if(t.id==="setShare"){shareSet();return}
   if(t.id==="setGroup"){set.group=!setGrouped(set);saveSets();renderSets();return}
   if(t.id==="setPlay"){const q=queueFor(set,partsOf(set));if(q.ids.length)startPlay(q.ids,0,q.extras);return}
+  if(t.dataset.ptoggle!==undefined){const pt=curPart(set,t.dataset.ptoggle);if(pt){pt.open=!(pt.open===true);saveSets();renderSets()}return}
+  if(t.dataset.lgtoggle!==undefined){
+    const k=t.dataset.lgtoggle;set.closedLangs=set.closedLangs||[];
+    set.closedLangs=set.closedLangs.includes(k)?set.closedLangs.filter(x=>x!==k):[...set.closedLangs,k];
+    saveSets();renderSets();return;
+  }
+  if(t.id==="setToggleAll"){const openAll=!partsOf(set).every(p=>p.open===true);partsOf(set).forEach(p=>p.open=openAll);saveSets();renderSets();return}
   if(t.id==="partNew"){state.addingPart=!state.addingPart;renderSets();return}
   if(t.dataset.scalepreset!==undefined){state.newScale=t.dataset.scalepreset;renderSets();const i=$("scaleLeader");if(i)i.focus();return}
   if(t.id==="scaleAdd"){
@@ -855,7 +869,7 @@ $("sets").addEventListener("click",e=>{
   if(t.dataset.padd!==undefined){
     const id=t.dataset.padd;
     if(state.picking&&state.pickPart===id)state.picking=false;else{
-      state.picking=true;state.pickPart=id;
+      state.picking=true;state.pickPart=id;{const pt=curPart(set,id);if(pt)pt.open=true}
       state.pickPool=[...new Set(allSetIds(set))];                 // songs already used in this setlist
       state.pickScope=state.pickPool.length?"set":"all";
     }
@@ -877,6 +891,7 @@ $("sets").addEventListener("click",e=>{
       if(id!==undefined){
         from.songIds=ids.filter((_,k)=>k!==Number(idx));
         if(!partIds(to).includes(id))to.songIds=[...partIds(to),id];
+        to.open=true;
         syncLegacy(set);saveSets();msg("Moved to "+to.name+".");
       }
     }
@@ -1292,7 +1307,7 @@ function cbReset(){CB.root=null;CB.type="";CB.bass=null;CB.row=[];CB.end="";cbKe
 })();
 
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="16";
+const APP_VERSION="17";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
