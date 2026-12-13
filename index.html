@@ -261,7 +261,7 @@ const NEW_LANG="__new__";
 let overrides={};
 try{overrides=JSON.parse(localStorage.getItem(OV_KEY)||"{}")}catch(e){}
 const saveOv=()=>{try{localStorage.setItem(OV_KEY,JSON.stringify(overrides))}catch(e){};queueState()};
-let userSongs=[], songs=[], state={q:"",lang:"All",mode:"songs",setId:null,picking:false,pickQ:"",pickLang:"all",pickPart:null,pickScope:"all",pickPool:[],moveKey:null,newScale:null,editPart:null,addingPart:false,renaming:false}, curId=null, editing=null;
+let userSongs=[], songs=[], state={q:"",lang:"All",mode:"songs",setId:null,picking:false,pickQ:"",pickLang:"all",pickPart:null,pickScope:"all",pickPool:[],moveKey:null,shareMenu:false,newScale:null,editPart:null,addingPart:false,renaming:false}, curId=null, editing=null;
 const SET_KEY="songbook-setlists-v1";
 let setlists=[]; try{setlists=JSON.parse(localStorage.getItem(SET_KEY)||"[]")}catch(e){}
 const saveSets=()=>{try{localStorage.setItem(SET_KEY,JSON.stringify(setlists))}catch(e){};try{queueState()}catch(e){}};
@@ -745,6 +745,9 @@ function renderSetsRaw(){
   ${state.renaming?`<div class="newset"><input id="renameInput" value="${esc(set.name)}" maxlength="80" autocomplete="off"><button class="btn pri" id="renameSave">Save</button><button class="btn" id="renameCancel">Cancel</button></div>`:`<h2 class="sname">${esc(set.name)}</h2>`}
   ${all.length?`<div class="hint" style="margin:2px 0 6px">${esc(langSummary(all))}</div>`:""}
   <div class="setbtns"><button class="btn pri" id="setPlay" ${all.length?"":"disabled"}>&#9654; Play setlist</button><button class="btn" id="setShare" ${all.length?"":"disabled"}>Share</button><button class="btn ${setGrouped(set)?"pri":""}" id="setGroup">${setGrouped(set)?"Grouped by language":"Group by language"}</button><button class="btn" id="partNew">${state.addingPart?"Close":"+ Add section"}</button>${parts.length>1||all.length?`<button class="btn" id="setToggleAll">${parts.every(p=>p.open===true)?"Collapse all":"Expand all"}</button>`:""}</div>`;
+  if(state.shareMenu){
+    h+=`<div class="addpart"><div class="hint" style="margin:0 0 6px">Share every song in this setlist, in play order${all.length>1?" ("+all.length+" songs)":""}:</div><div class="chips"><button type="button" class="chip" data-share="images">All songs as images</button><button type="button" class="chip" data-share="text">All songs as text</button><button type="button" class="chip" data-share="list">Song list only</button></div></div>`;
+  }
   if(state.addingPart){
     h+=`<div class="addpart"><div class="hint" style="margin:0 0 6px">Add a section to this setlist:</div><div class="chips">`+
       PRESETS.map(([n,k])=>`<button type="button" class="chip" data-preset="${esc(n)}" data-kind="${k}">${esc(n)}</button>`).join("")+
@@ -833,7 +836,8 @@ $("sets").addEventListener("click",e=>{
     }
     return;
   }
-  if(t.id==="setShare"){shareSet();return}
+  if(t.id==="setShare"){state.shareMenu=!state.shareMenu;renderSets();return}
+  if(t.dataset.share!==undefined){state.shareMenu=false;renderSets();shareSetAll(t.dataset.share);return}
   if(t.id==="setGroup"){set.group=!setGrouped(set);saveSets();renderSets();return}
   if(t.id==="setPlay"){const q=queueFor(set,partsOf(set));if(q.ids.length)startPlay(q.ids,0,q.extras);return}
   if(t.dataset.ptoggle!==undefined){const pt=curPart(set,t.dataset.ptoggle);if(pt){pt.open=!(pt.open===true);saveSets();renderSets()}return}
@@ -1160,6 +1164,67 @@ async function shareSet(){
   const text=set.name+"\n\n"+blocks.join("\n\n");
   const r=await deliver(set.name,text,null); if(r)msg(r);
 }
+
+/* ---------- share every song of a setlist ---------- */
+function itemFor(s,ex){      // chord text of a song, moved to the section's scale when it has one
+  const k=songKeyIdx(s),minor=/^[A-G](?:#|b)?m(?!aj)/.test(s.key||"");
+  let off=0,note="",flats=false;
+  if(ex&&k!==null){
+    off=((ex.scale-k)%12+12)%12;
+    flats=minor?MINOR_FLAT_IDX.has(ex.scale):FLAT_LABELS.has(LABELS[ex.scale]);
+    if(off)note=SCALE_LABELS[ex.scale]+(minor?"m":"");
+  }
+  return {text:s.chords?xposeText(s.chords,off,flats):"",note};
+}
+function setShareItems(set){
+  const items=[],seen=new Set();
+  partsOf(set).forEach(part=>{
+    const q=queueFor(set,[part]);
+    q.ids.forEach((id,i)=>{
+      const ex=q.extras[i],key=id+"|"+(ex?ex.scale:"");
+      const sg=songs.find(x=>x.id===id);
+      if(!sg||seen.has(key))return;seen.add(key);
+      items.push({s:sg,ex,part});
+    });
+  });
+  return items;
+}
+function setFullText(set,items){
+  let last=null,n=0;const out=[set.name,""];
+  items.forEach(({s:sg,ex,part})=>{
+    if(part!==last){last=part;if(partsOf(set).length>1||part.name!=="Songs")out.push("== "+part.name.toUpperCase()+" ==","")}
+    n++;const it=itemFor(sg,ex);
+    out.push(`${n}. ${sg.title}${sg.key?" (Key "+sg.key+(it.note?" → "+it.note:"")+")":""}`);
+    out.push(it.text?it.text.trim():"(no chords)","");
+  });
+  return out.join("\n").trim();
+}
+async function shareSetAll(mode){
+  const set=curSet();if(!set)return;
+  const items=setShareItems(set);
+  if(!items.length){msg("This setlist has no songs yet.");return}
+  if(mode==="list"){shareSet();return}
+  const full=setFullText(set,items);
+  if(mode==="text"){const r=await deliver(set.name,full,null);if(r)msg(r);return}
+  msg(`Preparing ${items.length} songs…`);
+  try{
+    const files=[];
+    for(let i=0;i<items.length;i++){
+      const {s:sg,ex}=items[i],it=itemFor(sg,ex);let blob;
+      if(sg.chords){shareKeyNote=it.note;blob=await sheetBlob(sg,it.text)}
+      else blob=await (await fetch(sg.src)).blob();
+      files.push(new File([blob],String(i+1).padStart(2,"0")+"-"+safeName(sg.title)+"."+(blob.type==="image/png"?"png":"jpg"),{type:blob.type||"image/png"}));
+    }
+    shareKeyNote="";
+    const caption=set.name+"\n"+items.map((x,i)=>`${i+1}. ${x.s.title}`).join("\n");
+    if(navigator.canShare&&navigator.canShare({files})){
+      try{await navigator.share({files,title:set.name,text:caption});msg("Shared.");return}
+      catch(e){if(e&&e.name==="AbortError")return}
+    }
+    const r=await deliver(set.name,full,null);
+    msg(r?"This phone can't send that many images at once, so the songs were shared as text. "+r:"");
+  }catch(e){shareKeyNote="";msg("Could not prepare the songs. Please try again.")}
+}
 $("share").addEventListener("click",shareSong);
 
 
@@ -1307,7 +1372,7 @@ function cbReset(){CB.root=null;CB.type="";CB.bass=null;CB.row=[];CB.end="";cbKe
 })();
 
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="17";
+const APP_VERSION="18";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
