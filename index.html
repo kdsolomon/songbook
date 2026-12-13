@@ -107,6 +107,12 @@ button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;f
 .skwrap[hidden]{display:none}
 .skbox{background:var(--bg);color:var(--fg);width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 24px rgba(0,0,0,.25)}
 .skhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px}
+.skselect,.sklist select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit}
+.sklist{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:2px 8px}
+.skrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.skrow:last-child{border-bottom:0}
+.skn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#setKeys .skbox{max-height:92vh;overflow:auto}
 .skbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .addpart{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
 .lghead{position:sticky;top:0;background:var(--bg);font-size:12px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.04em;padding:10px 2px 4px}
@@ -264,6 +270,17 @@ button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;f
     <div class="hint" id="skSub"></div>
     <div id="skKeyArea"><div class="cbl">Share in key</div><div class="bgrid" id="skKeys"></div></div>
     <div class="skbtns"><button type="button" class="btn pri" id="skImg">Share as image</button><button type="button" class="btn" id="skTxt">Share as text</button><button type="button" class="btn" id="skPhoto">Original photo</button></div>
+  </div>
+</div>
+<div id="setKeys" class="skwrap" hidden>
+  <div class="skbox" role="dialog" aria-label="Share setlist">
+    <div class="skhead"><b id="sk2Title"></b><button type="button" class="btn sm" id="sk2Close">&times;</button></div>
+    <div class="hint">Choose the key for each song. The chords are moved to that key.</div>
+    <div class="cbl">Put every song in key</div>
+    <select id="sk2All" class="skselect" aria-label="Key for all songs"></select>
+    <div class="cbl">Or choose song by song</div>
+    <div id="sk2List" class="sklist"></div>
+    <div class="skbtns"><button type="button" class="btn pri" id="sk2Go">Share</button></div>
   </div>
 </div>
 <script>
@@ -759,7 +776,7 @@ function renderSetsRaw(){
   ${all.length?`<div class="hint" style="margin:2px 0 6px">${esc(langSummary(all))}</div>`:""}
   <div class="setbtns"><button class="btn pri" id="setPlay" ${all.length?"":"disabled"}>&#9654; Play setlist</button><button class="btn" id="setShare" ${all.length?"":"disabled"}>Share</button><button class="btn ${setGrouped(set)?"pri":""}" id="setGroup">${setGrouped(set)?"Grouped by language":"Group by language"}</button><button class="btn" id="partNew">${state.addingPart?"Close":"+ Add section"}</button>${parts.length>1||all.length?`<button class="btn" id="setToggleAll">${parts.every(p=>p.open===true)?"Collapse all":"Expand all"}</button>`:""}</div>`;
   if(state.shareMenu){
-    h+=`<div class="addpart"><div class="hint" style="margin:0 0 6px">Share every song in this setlist, in play order${all.length>1?" ("+all.length+" songs)":""}:</div><div class="chips"><button type="button" class="chip" data-share="images">All songs as images</button><button type="button" class="chip" data-share="text">All songs as text</button><button type="button" class="chip" data-share="list">Song list only</button></div></div>`;
+    h+=`<div class="addpart"><div class="hint" style="margin:0 0 6px">Share every song in this setlist, in play order${all.length>1?" ("+all.length+" songs)":""}. You choose the key next:</div><div class="chips"><button type="button" class="chip" data-share="images">All songs as images</button><button type="button" class="chip" data-share="text">All songs as text</button><button type="button" class="chip" data-share="list">Song list only</button></div></div>`;
   }
   if(state.addingPart){
     h+=`<div class="addpart"><div class="hint" style="margin:0 0 6px">Add a section to this setlist:</div><div class="chips">`+
@@ -1179,13 +1196,14 @@ async function shareSet(){
 }
 
 /* ---------- share every song of a setlist ---------- */
-function itemFor(s,ex){      // chord text of a song, moved to the section's scale when it has one
+function itemFor(s,ex,target){      // chord text of a song, moved to the chosen key (or the section's scale)
   const k=songKeyIdx(s),minor=/^[A-G](?:#|b)?m(?!aj)/.test(s.key||"");
+  const to=(target!==undefined&&target!==null)?target:(ex?ex.scale:null);
   let off=0,note="",flats=false;
-  if(ex&&k!==null){
-    off=((ex.scale-k)%12+12)%12;
-    flats=minor?MINOR_FLAT_IDX.has(ex.scale):FLAT_LABELS.has(LABELS[ex.scale]);
-    if(off)note=SCALE_LABELS[ex.scale]+(minor?"m":"");
+  if(to!==null&&k!==null){
+    off=((to-k)%12+12)%12;
+    flats=minor?MINOR_FLAT_IDX.has(to):FLAT_LABELS.has(LABELS[to]);
+    if(off)note=(minor?MINOR_LABELS:SCALE_LABELS)[to]+(minor?"m":"");
   }
   return {text:s.chords?xposeText(s.chords,off,flats):"",note};
 }
@@ -1202,28 +1220,31 @@ function setShareItems(set){
   });
   return items;
 }
-function setFullText(set,items){
+function setFullText(set,items,keys){
   let last=null,n=0;const out=[set.name,""];
-  items.forEach(({s:sg,ex,part})=>{
+  items.forEach(({s:sg,ex,part},ii)=>{
     if(part!==last){last=part;if(partsOf(set).length>1||part.name!=="Songs")out.push("== "+part.name.toUpperCase()+" ==","")}
-    n++;const it=itemFor(sg,ex);
+    n++;const it=itemFor(sg,ex,keys?keys[ii]:undefined);
     out.push(`${n}. ${sg.title}${sg.key?" (Key "+sg.key+(it.note?" → "+it.note:"")+")":""}`);
     out.push(it.text?it.text.trim():"(no chords)","");
   });
   return out.join("\n").trim();
 }
-async function shareSetAll(mode){
+function shareSetAll(mode){
   const set=curSet();if(!set)return;
   const items=setShareItems(set);
   if(!items.length){msg("This setlist has no songs yet.");return}
   if(mode==="list"){shareSet();return}
-  const full=setFullText(set,items);
+  openSetKeys(mode,set,items);
+}
+async function runSetShare(mode,set,items,keys){
+  const full=setFullText(set,items,keys);
   if(mode==="text"){const r=await deliver(set.name,full,null);if(r)msg(r);return}
   msg(`Preparing ${items.length} songs…`);
   try{
     const files=[];
     for(let i=0;i<items.length;i++){
-      const {s:sg,ex}=items[i],it=itemFor(sg,ex);let blob;
+      const {s:sg,ex}=items[i],it=itemFor(sg,ex,keys[i]);let blob;
       if(sg.chords){shareKeyNote=it.note;blob=await sheetBlob(sg,it.text)}
       else blob=await (await fetch(sg.src)).blob();
       files.push(new File([blob],String(i+1).padStart(2,"0")+"-"+safeName(sg.title)+"."+(blob.type==="image/png"?"png":"jpg"),{type:blob.type||"image/png"}));
@@ -1238,6 +1259,39 @@ async function shareSetAll(mode){
     msg(r?"This phone can't send that many images at once, so the songs were shared as text. "+r:"");
   }catch(e){shareKeyNote="";msg("Could not prepare the songs. Please try again.")}
 }
+/* key chooser for a whole setlist: every song has its own key, plus one box to set them all */
+let sk2={mode:"images",set:null,items:[],keys:[]};
+function sk2Opts(sg,sel){
+  const minor=/^[A-G](?:#|b)?m(?!aj)/.test(sg.key||""),lab=minor?MINOR_LABELS:LABELS,k=songKeyIdx(sg);
+  return lab.map((l,i)=>`<option value="${i}" ${i===sel?"selected":""}>${l}${minor?"m":""}${i===k?" (original)":""}</option>`).join("");
+}
+function openSetKeys(mode,set,items){
+  sk2={mode,set,items,keys:items.map(({s:sg,ex})=>{const k=songKeyIdx(sg);return k===null?null:(ex?ex.scale:k)})};
+  $("sk2Title").textContent=set.name;
+  $("sk2All").innerHTML='<option value="keep">Keep each song as it is</option>'+LABELS.map((l,i)=>`<option value="${i}">${l}</option>`).join("");
+  $("sk2Go").textContent=mode==="text"?"Share as text":"Share as images";
+  sk2Render();
+  $("setKeys").hidden=false;pushLayer("setkeys");
+}
+function sk2Render(){
+  $("sk2List").innerHTML=sk2.items.map(({s:sg,ex},i)=>{
+    const k=sk2.keys[i];
+    const sel=k===null?`<span class="hint">no key set</span>`:`<select data-i="${i}" aria-label="Key for ${esc(sg.title)}">${sk2Opts(sg,k)}</select>`;
+    return `<div class="skrow"><span class="skn">${i+1}. ${esc(sg.title)}</span>${sel}</div>`;
+  }).join("");
+}
+function closeSetKeys(){if($("setKeys").hidden)return;$("setKeys").hidden=true;leaveLayer("setkeys")}
+$("sk2List").addEventListener("change",e=>{const i=e.target.dataset.i;if(i!==undefined)sk2.keys[Number(i)]=Number(e.target.value)});
+$("sk2All").addEventListener("change",e=>{
+  if(e.target.value==="keep"){sk2.keys=sk2.items.map(({s:sg,ex})=>{const k=songKeyIdx(sg);return k===null?null:(ex?ex.scale:k)})}
+  else sk2.keys=sk2.items.map(({s:sg})=>songKeyIdx(sg)===null?null:Number(e.target.value));
+  sk2Render();
+});
+$("sk2Close").addEventListener("click",closeSetKeys);
+$("setKeys").addEventListener("click",e=>{if(e.target.id==="setKeys")closeSetKeys()});
+$("sk2Go").addEventListener("click",()=>{
+  const {mode,set,items,keys}=sk2;closeSetKeys();runSetShare(mode,set,items,keys);
+});
 
 /* ---------- share one song: ask for the key, then share it transposed ---------- */
 let skSong=null,skIdx=0,skMinor=false,skOrig=null;
@@ -1310,6 +1364,7 @@ function doClose(l){
   else if(l==="set"){state.setId=null;state.picking=false;state.renaming=false;renderSets()}
   else if(l==="sets")setModeRaw("songs");
   else if(l==="sharekey")$("shareKey").hidden=true;
+  else if(l==="setkeys")$("setKeys").hidden=true;
 }
 window.addEventListener("popstate",e=>{
   if(navBusy){navFlush();return}
@@ -1434,7 +1489,7 @@ function cbReset(){CB.root=null;CB.type="";CB.bass=null;CB.row=[];CB.end="";cbKe
 })();
 
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="19";
+const APP_VERSION="20";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
