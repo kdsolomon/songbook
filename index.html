@@ -114,6 +114,19 @@ button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;f
 .skn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #setKeys .skbox{max-height:92vh;overflow:auto}
 .skbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+@media (orientation:landscape){
+  html,body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  header{padding-top:calc(env(safe-area-inset-top,0px) + 4px);padding-bottom:4px}
+  .vbar{padding-top:calc(env(safe-area-inset-top,0px) + 4px);padding-bottom:4px}
+  #viewer{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  .vbody img{max-height:none}
+}
+@media (orientation:landscape) and (min-width:700px){
+  #chords{column-count:2;column-gap:28px}
+  #chords .crow,#chords .sec{break-inside:avoid}
+  #chords .sec{break-after:avoid}
+  .skbox{max-width:640px}
+}
 .addpart{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
 .lghead{position:sticky;top:0;background:var(--bg);font-size:12px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.04em;padding:10px 2px 4px}
 .lghead span{color:var(--mut);font-weight:400}
@@ -180,6 +193,7 @@ button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;f
   <div class="bar">
     <button class="btn" id="backupBtn">Backup songs</button>
     <button class="btn" id="installBtn" hidden>Install app</button>
+    <button class="btn" id="rotBtn" hidden>Rotation: Auto</button>
     <button class="btn" id="restoreBtn">Import backup</button>
     <input type="file" id="restoreFile" accept=".json,application/json" hidden>
   </div>
@@ -1488,8 +1502,32 @@ function cbReset(){CB.root=null;CB.type="";CB.bass=null;CB.row=[];CB.end="";cbKe
   cbReset();
 })();
 
+
+/* ---------- screen rotation: follows the phone by default, with an optional lock ---------- */
+const ROT_KEY="songbook-rotation";            // "auto" | "portrait" | "landscape"
+function rotSupported(){return !!(window.screen&&screen.orientation&&typeof screen.orientation.lock==="function")}
+function rotPref(){try{return localStorage.getItem(ROT_KEY)||"auto"}catch(e){return "auto"}}
+function rotLabel(){const p=rotPref();$("rotBtn").textContent=p==="auto"?"Rotation: Auto":"Rotation: locked ("+p+")"}
+async function rotApply(pref){
+  try{
+    if(pref==="auto")screen.orientation.unlock();
+    else await screen.orientation.lock(pref);
+    return true;
+  }catch(e){return false}
+}
+$("rotBtn").addEventListener("click",async()=>{
+  const cur=rotPref();
+  // Auto -> lock the way it is held now -> back to Auto
+  const next=cur==="auto"?((screen.orientation.type||"").startsWith("landscape")?"landscape":"portrait"):"auto";
+  const ok=await rotApply(next);
+  if(!ok){msg("This phone or browser doesn't allow locking rotation here. Use your phone's own rotation setting.");return}
+  try{localStorage.setItem(ROT_KEY,next)}catch(e){}
+  rotLabel();msg(next==="auto"?"Rotation follows your phone again.":"Rotation locked to "+next+".");
+});
+if(rotSupported()){$("rotBtn").hidden=false;rotLabel();if(rotPref()!=="auto")rotApply(rotPref())}
+
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="20";
+const APP_VERSION="21";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
