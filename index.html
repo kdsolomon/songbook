@@ -1505,7 +1505,9 @@ function cbReset(){CB.root=null;CB.type="";CB.bass=null;CB.row=[];CB.end="";cbKe
 
 /* ---------- screen rotation: follows the phone by default, with an optional lock ---------- */
 const ROT_KEY="songbook-rotation";            // "auto" | "portrait" | "landscape"
-function rotSupported(){return !!(window.screen&&screen.orientation&&typeof screen.orientation.lock==="function")}
+function isInstalledApp(){try{return window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true}catch(e){return false}}
+// locking only works inside the installed app; in a normal browser tab phones refuse it
+function rotSupported(){return !!(window.screen&&screen.orientation&&typeof screen.orientation.lock==="function")&&isInstalledApp()}
 function rotPref(){try{return localStorage.getItem(ROT_KEY)||"auto"}catch(e){return "auto"}}
 function rotLabel(){const p=rotPref();$("rotBtn").textContent=p==="auto"?"Rotation: Auto":"Rotation: locked ("+p+")"}
 async function rotApply(pref){
@@ -1520,14 +1522,14 @@ $("rotBtn").addEventListener("click",async()=>{
   // Auto -> lock the way it is held now -> back to Auto
   const next=cur==="auto"?((screen.orientation.type||"").startsWith("landscape")?"landscape":"portrait"):"auto";
   const ok=await rotApply(next);
-  if(!ok){msg("This phone or browser doesn't allow locking rotation here. Use your phone's own rotation setting.");return}
+  if(!ok){msg("Locking didn't work. If you installed the app before version 21, delete its icon and install it again so it picks up the new rotation setting. Otherwise use your phone's own rotation setting.");return}
   try{localStorage.setItem(ROT_KEY,next)}catch(e){}
   rotLabel();msg(next==="auto"?"Rotation follows your phone again.":"Rotation locked to "+next+".");
 });
 if(rotSupported()){$("rotBtn").hidden=false;rotLabel();if(rotPref()!=="auto")rotApply(rotPref())}
 
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="21";
+const APP_VERSION="22";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
