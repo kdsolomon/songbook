@@ -127,6 +127,12 @@ button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;f
   #chords .sec{break-after:avoid}
   .skbox{max-width:640px}
 }
+.zoomctl{margin-left:auto;display:flex;gap:6px}
+.zoomctl .btn{min-width:42px}
+.vbody{touch-action:pan-x pan-y}
+.vbody.zoomed{text-align:left}
+.vbody.zoomed img{max-width:none}
+#chords{zoom:var(--cz,1)}
 .addpart{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
 .lghead{position:sticky;top:0;background:var(--bg);font-size:12px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.04em;padding:10px 2px 4px}
 .lghead span{color:var(--mut);font-weight:400}
@@ -213,6 +219,7 @@ button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;f
   <div class="tabs">
     <button class="btn on" id="tabPhoto">Photo</button>
     <button class="btn" id="tabChords">Chords</button>
+    <span class="zoomctl"><button class="btn" id="zout" aria-label="Zoom out">&minus;</button><button class="btn" id="zreset" aria-label="Reset zoom">100%</button><button class="btn" id="zin" aria-label="Zoom in">+</button></span>
   </div>
   <div class="vbody">
     <img id="vimg" alt="">
@@ -482,7 +489,7 @@ function xposeText(text,off,flats){
     return l;
   }).join("\n");
 }
-let originIdx=0, tIdx=0, viewMode="photo", minorKey=false;
+let originIdx=0, tIdx=0, viewMode="photo", minorKey=false, lastZoomId=null;
 const MINOR_LABELS=["C","C#","D","Eb","E","F","F#","G","G#","A","Bb","B"];
 const MINOR_FLAT_IDX=new Set([0,2,3,5,7,10]);               // Cm Dm Ebm Fm Gm Bbm use flats, the others sharps
 const kl=i=>(minorKey?MINOR_LABELS:LABELS)[i]+(minorKey?"m":"");
@@ -525,7 +532,7 @@ function renderChordText(){
   $("tinfo").textContent=`Original key: ${s.key||"not set"} · Showing in ${kl(tIdx)}`;
 }
 function setView(mode){
-  viewMode=mode;
+  viewMode=mode;if(typeof zoomUI==="function")zoomUI();
   $("vimg").hidden=mode!=="photo";
   $("chordsWrap").hidden=mode!=="chords";
   $("tabPhoto").classList.toggle("on",mode==="photo");
@@ -549,6 +556,7 @@ function openSong(id){
     $("vmeta").textContent=[s.key&&("Key "+s.key),s.language,ex.label].filter(Boolean).join(" · ");
   }
   $("viewer").hidden=false; $("viewer").querySelector(".vbody").scrollTop=0;
+  if(!playQueue||curId!==lastZoomId){resetZoom()}lastZoomId=curId;
   if(!navStack.includes("song"))pushLayer("song");
 }
 function closeSongRaw(){$("viewer").hidden=true;$("vimg").removeAttribute("src");curId=null;playQueue=null;playExtras=null;$("pnav").hidden=true}
@@ -1503,6 +1511,55 @@ function cbReset(){CB.root=null;CB.type="";CB.bass=null;CB.row=[];CB.end="";cbKe
 })();
 
 
+
+/* ---------- zoom the photo or the chords (pinch, double-tap or the +/- buttons), kept when the phone rotates ---------- */
+let photoZ=1,chordZ=1;
+const ZOOM={photo:[1,5],chords:[0.7,3]};
+function curZ(){return viewMode==="chords"?chordZ:photoZ}
+function zoomUI(){
+  const z=curZ(),body=$("viewer").querySelector(".vbody");
+  $("zreset").textContent=Math.round(z*100)+"%";
+  body.classList.toggle("zoomed",viewMode==="photo"&&z>1);
+}
+function applyZoom(sc,cx,cy){
+  const mode=viewMode==="chords"?"chords":"photo",[lo,hi]=ZOOM[mode];
+  sc=Math.min(hi,Math.max(lo,sc));
+  const old=curZ();if(Math.abs(sc-old)<0.001)return;
+  const body=$("viewer").querySelector(".vbody"),rect=body.getBoundingClientRect();
+  const lx=(cx==null?rect.left+rect.width/2:cx)-rect.left,ly=(cy==null?rect.top+rect.height/2:cy)-rect.top;
+  const r=sc/old;
+  if(mode==="photo"){photoZ=sc;$("vimg").style.width=(sc*100)+"%";$("vimg").style.maxWidth=sc>1?"none":"100%"}
+  else{chordZ=sc;$("chords").style.setProperty("--cz",String(sc))}
+  zoomUI();
+  body.scrollLeft=(body.scrollLeft+lx)*r-lx;body.scrollTop=(body.scrollTop+ly)*r-ly;
+}
+function resetZoom(){
+  photoZ=1;chordZ=1;
+  $("vimg").style.width="";$("vimg").style.maxWidth="";$("chords").style.removeProperty("--cz");zoomUI();
+}
+$("zin").addEventListener("click",()=>applyZoom(curZ()*1.25));
+$("zout").addEventListener("click",()=>applyZoom(curZ()/1.25));
+$("zreset").addEventListener("click",()=>{const z=curZ(),body=$("viewer").querySelector(".vbody");applyZoom(1);body.scrollLeft=0});
+(function pinch(){
+  const body=$("viewer").querySelector(".vbody");
+  let d0=0,z0=1,lastTap=0,tapX=0,tapY=0;
+  const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  const mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
+  body.addEventListener("touchstart",e=>{if(e.touches.length===2){d0=dist(e.touches);z0=curZ()}},{passive:true});
+  body.addEventListener("touchmove",e=>{
+    if(e.touches.length===2&&d0>0){e.preventDefault();const [mx,my]=mid(e.touches);applyZoom(z0*dist(e.touches)/d0,mx,my)}
+  },{passive:false});
+  body.addEventListener("touchend",e=>{
+    if(e.touches.length<2)d0=0;
+    if(e.changedTouches.length===1&&e.touches.length===0){          // double-tap: zoom in, or back to 100%
+      const t=e.changedTouches[0],now=Date.now();
+      if(now-lastTap<300&&Math.hypot(t.clientX-tapX,t.clientY-tapY)<30){
+        const z=curZ();applyZoom(z>1.05?1:(viewMode==="chords"?1.8:2.5),t.clientX,t.clientY);lastTap=0;
+      }else{lastTap=now;tapX=t.clientX;tapY=t.clientY}
+    }
+  },{passive:true});
+})();
+
 /* ---------- screen rotation: follows the phone by default, with an optional lock ---------- */
 const ROT_KEY="songbook-rotation";            // "auto" | "portrait" | "landscape"
 function isInstalledApp(){try{return window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true}catch(e){return false}}
@@ -1529,7 +1586,7 @@ $("rotBtn").addEventListener("click",async()=>{
 if(rotSupported()){$("rotBtn").hidden=false;rotLabel();if(rotPref()!=="auto")rotApply(rotPref())}
 
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="22";
+const APP_VERSION="23";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
