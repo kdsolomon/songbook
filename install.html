@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Install My Songbook</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f6f4e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{--bg:#fafaf7;--fg:#1d1d1b;--mut:#6b6b65;--card:#fff;--line:#e3e3dc;--acc:#2f6f4e}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#f0f0ea;--mut:#a0a09a;--card:#22221f;--line:#35352f;--acc:#4f9d77}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 24px) 20px 40px}
+main{max-width:480px;margin:0 auto;text-align:center}
+.icon{width:96px;height:96px;border-radius:22px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+h1{margin:14px 0 4px;font-size:26px}
+p{color:var(--mut);margin:4px 0 18px}
+.btn{display:block;width:100%;padding:15px;border-radius:12px;border:0;font:inherit;font-weight:700;font-size:17px;cursor:pointer;text-decoration:none;margin:10px 0}
+.pri{background:var(--acc);color:#fff}
+.sec{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:16px 0;text-align:left}
+.card h2{font-size:16px;margin:0 0 6px}
+.card ol{margin:6px 0 0;padding-left:20px}
+.card li{margin:4px 0}
+.warn{border-color:#c98a1b;background:rgba(201,138,27,.12)}
+.qr{width:200px;height:200px;background:#fff;padding:8px;border-radius:12px;margin:6px auto 0;display:block}
+small{color:var(--mut)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="icons/icon-192.png" alt="">
+  <h1>My Songbook</h1>
+  <p>Chords, counts, transposing and setlists for the worship team. Works offline.</p>
+
+  <button class="btn pri" id="install" hidden>Install app</button>
+  <div class="card" id="done" hidden><b>The app is installed.</b> Open it from your home screen.</div>
+  <a class="btn sec" href="./">Open in browser</a>
+
+  <div class="card warn" id="inapp" hidden>
+    <h2>Open this in your browser first</h2>
+    You opened the link inside another app (such as WhatsApp). Tap the <b>&#8942;</b> or <b>Share</b> button and choose <b>Open in Chrome</b> (Android) or <b>Open in Safari</b> (iPhone). Then install.
+  </div>
+
+  <div class="card" id="android">
+    <h2>Android</h2>
+    <ol>
+      <li>Open this page in <b>Chrome</b>.</li>
+      <li>Tap <b>Install app</b> above, or the <b>&#8942;</b> menu then <b>Install app</b>.</li>
+      <li>Open <b>My Songbook</b> from your home screen.</li>
+    </ol>
+  </div>
+  <div class="card" id="iphone">
+    <h2>iPhone</h2>
+    <ol>
+      <li>Open this page in <b>Safari</b>.</li>
+      <li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</li>
+      <li>Tap <b>Add</b>.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Share with the team</h2>
+    <small>Scan this code with a phone camera, or send the link:</small>
+    <img class="qr" src="icons/qr.png" alt="QR code for the install page">
+    <button class="btn sec" id="copy" style="margin-top:12px">Copy link</button>
+  </div>
+</main>
+<script>
+(function(){
+  var ua=navigator.userAgent||"";
+  var ios=/iPhone|iPad|iPod/.test(ua);
+  var inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\/|Telegram|; wv\)|GSA\//.test(ua);
+  document.getElementById("inapp").hidden=!inApp;
+  if(ios)document.getElementById("android").hidden=true;
+  var standalone=false;
+  try{standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}catch(e){}
+  if(standalone){document.getElementById("done").hidden=false}
+  var evt=null,btn=document.getElementById("install");
+  window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();evt=e;btn.hidden=false});
+  window.addEventListener("appinstalled",function(){btn.hidden=true;document.getElementById("done").hidden=false});
+  btn.addEventListener("click",function(){if(!evt)return;evt.prompt();evt.userChoice.then(function(){evt=null;btn.hidden=true}).catch(function(){})});
+  document.getElementById("copy").addEventListener("click",function(){
+    var u=location.href;
+    (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){document.getElementById("copy").textContent="Link copied"}).catch(function(){prompt("Copy this link:",u)});
+  });
+  if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol)){navigator.serviceWorker.register("sw.js").catch(function(){})}
+})();
+</script>
+</body>
+</html>

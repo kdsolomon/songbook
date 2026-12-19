@@ -1586,7 +1586,7 @@ $("rotBtn").addEventListener("click",async()=>{
 if(rotSupported()){$("rotBtn").hidden=false;rotLabel();if(rotPref()!=="auto")rotApply(rotPref())}
 
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="24";
+const APP_VERSION="25";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
