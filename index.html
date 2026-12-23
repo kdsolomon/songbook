@@ -133,6 +133,7 @@ button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;f
 .vbody.zoomed{text-align:left}
 .vbody.zoomed img{max-width:none}
 #chords{zoom:var(--cz,1)}
+.shipban{border-color:var(--acc)}
 .addpart{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
 .lghead{position:sticky;top:0;background:var(--bg);font-size:12px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.04em;padding:10px 2px 4px}
 .lghead span{color:var(--mut);font-weight:400}
@@ -318,13 +319,22 @@ let setlists=[]; try{setlists=JSON.parse(localStorage.getItem(SET_KEY)||"[]")}ca
 const saveSets=()=>{try{localStorage.setItem(SET_KEY,JSON.stringify(setlists))}catch(e){};try{queueState()}catch(e){}};
 /* setlists that ship with the app: added once per phone, then yours to rename, edit or delete */
 const DEFAULT_SETLISTS=[{"id": "s1795326110683", "name": "Nov 22, 2026 Demonic Dreams Special Sunday", "songIds": ["u1795279960357", "u1795294330102", "u1795326243955", "u1795326672895", "b64", "u1795348242007", "u1795356598862"], "group": true, "parts": [{"id": "pmwswemqw", "name": "Songs", "kind": "songs", "songIds": ["u1795279960357", "u1795294330102", "u1795326243955", "u1795326672895", "b64", "u1795348242007", "u1795356598862"]}, {"id": "pmwswk2okklg", "name": "Morning Service", "kind": "songs", "songIds": ["b64", "u1795326243955", "u1795294330102"]}, {"id": "pmwt160hlsoi", "name": "Evening Service", "kind": "songs", "songIds": ["u1795348242007", "u1795326672895", "u1795279960357", "u1795356598862"]}]}, {"id": "s1795952800194ys8", "name": "Nov 29- Demonic Dreams Special Sunday 2", "songIds": ["u1795952975746", "u1795953240560", "u1795953549124", "u1795954709275", "u1795853121248", "b62", "b17"], "parts": [{"id": "pmx1rxdj9", "name": "Songs", "kind": "songs", "songIds": ["u1795952975746", "u1795953240560", "u1795953549124", "u1795954709275", "u1795853121248", "b62", "b17"]}, {"id": "pmx5rq7zexxa", "name": "Evening Service", "kind": "songs", "songIds": ["u1795953240560", "u1795954709275", "u1795952975746", "u1795953549124"]}, {"id": "pmx5rr61e2o7", "name": "Morning Service", "kind": "songs", "songIds": ["b62", "b17", "u1795853121248"]}, {"id": "pmx5yzjz3ye8", "name": "Morning Ministration", "kind": "ministration", "songIds": ["b17"]}], "group": false}, {"id": "s1796447215808p1z", "name": "Christmas Concert 2026", "songIds": ["u1797072404487", "u1796452295951", "u1796449663867", "u1797688846664", "u1796449329654", "u1798019482587", "u1796449584300", "u1795262448461", "u1795853224376", "u1797084095345", "u1797690700531", "u1798013477236", "u1798019636739", "u1798019796988", "u1797700977297"], "parts": [{"id": "pmx9yaf28", "name": "Songs", "kind": "songs", "songIds": ["u1797072404487", "u1796452295951", "u1796449663867", "u1797688846664", "u1796449329654", "u1798019482587", "u1796449584300", "u1795262448461", "u1795853224376", "u1797084095345", "u1797690700531", "u1798013477236", "u1798019636739"], "open": false}, {"id": "pmxuof3x5uzx", "name": "Session 1", "kind": "songs", "songIds": ["u1797072404487", "u1796452295951", "u1798019482587", "u1796449663867", "u1798019636739", "u1798019796988", "u1797688846664"], "open": true}, {"id": "pmxuoi7w9n9b", "name": "Session 2", "kind": "songs", "songIds": ["u1795262448461", "u1798013477236", "u1797700977297", "u1797690700531", "u1796449584300", "u1797084095345", "u1796449329654", "u1795853224376"], "open": true}], "group": false}, {"id": "s1796456478484izi", "name": "Dec 6,2026 setlist", "songIds": ["u1796445684295", "u1796445519259", "u1796445842432", "u1796558849580", "u1797160582574", "b31", "u1797160766412", "u1797161038363"], "parts": [{"id": "pmxa3sy6t", "name": "Songs", "kind": "songs", "songIds": ["u1796445684295", "u1796445519259", "u1796445842432", "u1796558849580", "u1797160582574"], "open": false}, {"id": "pmxa3vie2zef", "name": "Morning Ministration", "kind": "ministration", "songIds": ["b31"], "open": false}, {"id": "pmxkfev89vzh", "name": "Evening Service", "kind": "songs", "songIds": ["u1796558849580", "u1797160582574", "u1797160766412", "u1797161038363"], "open": false}], "group": false}, {"id": "s1797129722514jl3", "name": "Dec 13 - Demonic Sunday 3", "songIds": ["b66", "u1797129529754", "u1797128445902", "u1797129684623", "u1797158811918", "u1797158642595", "u1797780400479", "u1797780541356"], "parts": [{"id": "pmxl8mwlu", "name": "Songs", "kind": "songs", "songIds": ["b66", "u1797129529754", "u1797128445902", "u1797129684623", "u1797158811918", "u1797158642595", "u1797780400479", "u1797780541356"], "open": true}, {"id": "pmxlqla0gx01", "name": "Evening Ministration", "kind": "ministration", "songIds": ["u1797158811918", "u1797158642595"], "open": false}], "group": false}];
+/* setlists shipped with the app: remember which version each phone has taken, so a changed one can be offered as an update */
+const SHIP_KEY="songbook-shipped-rev-v1";
+function shipHash(sl){const t=JSON.stringify(sl);let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return String(h>>>0)}
+function shipState(){try{return JSON.parse(localStorage.getItem(SHIP_KEY)||"{}")}catch(e){return {}}}
+function saveShip(o){try{localStorage.setItem(SHIP_KEY,JSON.stringify(o))}catch(e){}}
+function shipSig(sl){      // what a setlist contains, ignoring open/closed dropdown state
+  const parts=Array.isArray(sl.parts)&&sl.parts.length?sl.parts:[{name:"Songs",kind:"songs",songIds:sl.songIds||[]}];
+  return JSON.stringify([sl.name,parts.map(p=>[p.name,p.kind||"songs",p.scaleIdx==null?null:p.scaleIdx,p.leader||"",p.songIds||[]])]);
+}
 (function seedSetlists(){
   const KEY="songbook-seeded-sets-v1";let done=[];
   try{done=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}
   let changed=false;
   DEFAULT_SETLISTS.forEach(d=>{
     if(done.includes(d.id))return;
-    if(!setlists.some(x=>x.id===d.id)){setlists.push(JSON.parse(JSON.stringify(d)));changed=true}
+    if(!setlists.some(x=>x.id===d.id)){setlists.push(JSON.parse(JSON.stringify(d)));changed=true;{const st=shipState();st[d.id]=shipHash(d);saveShip(st)}}
     done.push(d.id);
   });
   try{localStorage.setItem(KEY,JSON.stringify(done));if(changed)localStorage.setItem(SET_KEY,JSON.stringify(setlists))}catch(e){}
@@ -695,6 +705,23 @@ function pickScopeHtml(){
   const n=new Set(state.pickPool).size;
   return `<button type="button" class="chip ${state.pickScope==="all"?"on":""}" data-scope="all">All songs (${songs.length})</button><button type="button" class="chip ${state.pickScope==="set"?"on":""}" data-scope="set">This setlist (${songs.filter(s=>state.pickPool.includes(s.id)).length})</button>`;
 }
+function pendingShipped(){
+  const st=shipState(),out=[];let touched=false;
+  DEFAULT_SETLISTS.forEach(d=>{
+    const mine=setlists.find(x=>x.id===d.id);if(!mine)return;       // deleted on this phone: leave it deleted
+    const h=shipHash(d);if(st[d.id]===h)return;                       // already taken, or "not now"
+    if(shipSig(mine)===shipSig(d)){st[d.id]=h;touched=true;return}    // identical: nothing to ask
+    out.push(d);
+  });
+  if(touched)saveShip(st);
+  return out;
+}
+function shipBanner(){
+  const list=pendingShipped();
+  const tab=document.querySelector('#modes [data-m="sets"]');if(tab)tab.textContent=list.length?"Setlists \u25CF":"Setlists";
+  if(!list.length)return "";
+  return `<div class="addpart shipban"><b>Updated setlists available</b><div class="hint" style="margin:4px 0 8px">${list.map(d=>esc(d.name)).join("<br>")}</div><div class="chips"><button type="button" class="chip on" data-shipupdate="1">Update</button><button type="button" class="chip" data-shipdismiss="1">Not now</button></div></div>`;
+}
 function langCounts(){
   const c={};pickPoolSongs().forEach(s=>{const l=s.language||"Other";c[l]=(c[l]||0)+1});
   return Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
@@ -785,7 +812,7 @@ function renderSetsRaw(){
   const set=curSet();
   if(!set){
     state.setId=null;state.picking=false;state.renaming=false;state.addingPart=false;
-    box.innerHTML=`<div class="newset"><input id="newName" placeholder="New setlist, e.g. Sunday service"><button class="btn pri" id="newBtn">Create</button></div>`+
+    box.innerHTML=shipBanner()+`<div class="newset"><input id="newName" placeholder="New setlist, e.g. Sunday service"><button class="btn pri" id="newBtn">Create</button></div>`+
       (setlists.length
         ? setlists.map(s=>{const ids=allSetIds(s),ls=langSummary(ids);return `<button class="row" data-set="${esc(s.id)}"><span class="t">${esc(s.name)}</span><span class="m"><span>${ids.length} songs${ls?" · "+esc(ls):""}</span></span></button>`}).join("")
         : `<div class="empty">No setlists yet. Create one above, then add songs to it.</div>`);
@@ -875,6 +902,14 @@ $("sets").addEventListener("click",e=>{
   const set=curSet();
   if(t.id==="newBtn"){createSetlist();return}
   if(t.id==="setNew"){state.setId=null;state.picking=false;state.addingPart=false;state.renaming=false;renderSets();const i=$("newName");if(i)i.focus();return}
+  if(t.dataset.shipupdate!==undefined){
+    const list=pendingShipped();if(!list.length){renderSets();return}
+    if(!confirm("Replace your copy of these setlists with the updated versions?\n\n"+list.map(d=>"- "+d.name).join("\n")+"\n\nAny changes you made to them on this phone will be lost. Setlists you made yourself are not touched."))return;
+    const st=shipState();
+    list.forEach(d=>{const i=setlists.findIndex(x=>x.id===d.id);const fresh=JSON.parse(JSON.stringify(d));if(i>=0)setlists[i]=fresh;st[d.id]=shipHash(d)});
+    saveShip(st);saveSets();renderSets();msg("Setlists updated.");return;
+  }
+  if(t.dataset.shipdismiss!==undefined){const st=shipState();pendingShipped().forEach(d=>{st[d.id]=shipHash(d)});saveShip(st);renderSets();msg("OK. You'll be asked again only if they change again.");return}
   if(t.dataset.set){state.setId=t.dataset.set;state.picking=false;state.addingPart=false;renderSets();return}
   if(!set)return;
   if(t.dataset.pl!==undefined||t.dataset.scope!==undefined)return;   // chips are handled below
@@ -1586,12 +1621,12 @@ $("rotBtn").addEventListener("click",async()=>{
 if(rotSupported()){$("rotBtn").hidden=false;rotLabel();if(rotPref()!=="auto")rotApply(rotPref())}
 
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="26";
+const APP_VERSION="27";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");
 }
-showVersion(false);
+showVersion(false);try{shipBanner()}catch(e){}
 
 /* ---------- start ---------- */
 (async()=>{
