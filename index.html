@@ -246,10 +246,10 @@ button.lghead{display:block;width:100%;text-align:left;border:0;cursor:pointer;f
   <form id="form">
     <h2 id="fh">Add a song</h2>
     <div id="lfile">
-      <label class="filebtn">Choose photo from phone
-        <input type="file" id="fi">
+      <label class="filebtn">Choose photo or PDF from phone
+        <input type="file" id="fi" accept="image/*,application/pdf,.pdf">
       </label>
-      <div class="hint" id="fname">Gallery, Files or camera photos all work</div>
+      <div class="hint" id="fname">Photos from the gallery or camera, or a PDF file</div>
     </div>
     <button type="button" class="btn" id="readBtn" style="margin-top:6px;width:100%">Read chords from photo</button>
     <label>Title<input id="ft" required></label>
@@ -590,7 +590,7 @@ function openForm(song){
   $("fh").textContent=song?"Edit song":"Add a song";
   $("lfile").style.display=song?"none":"block";
   $("readBtn").style.display=(song||!(window.claude&&window.claude.complete))?"none":"block";
-  $("fi").value="";$("fname").textContent="Gallery, Files or camera photos all work";
+  $("fi").value="";$("fname").textContent="Photos from the gallery or camera, or a PDF file";
   $("ft").value=song?song.title:"";
   $("fk").value=song?song.key||"":"";
   $("fchords").value=song?song.chords||"":"";
@@ -654,8 +654,8 @@ async function saveForm(e){
       await persistSong(rec);
     }else{
       const file=$("fi").files[0];
-      if(!file){$("ferr").textContent="Please choose a photo from your gallery.";return}
-      const blob=await resizeImage(file);
+      if(!file){$("ferr").textContent="Please choose a photo or a PDF.";return}
+      const blob=isPdf(file)?(await prepareChosenPdf()).blob:await resizeImage(file);
       const rec={id:"u"+Date.now(),title,language,key,chords,blob};
       await persistSong(rec);
       userSongs.push({...rec,url:URL.createObjectURL(blob)});
@@ -671,6 +671,7 @@ async function saveForm(e){
 async function readChords(){
   const file=$("fi").files[0];
   if(!file){$("ferr").textContent="Choose a photo first.";return}
+  if(isPdf(file)){$("ferr").textContent="Automatic reading works with photos. For a PDF, its text is filled in when it has any.";return}
   if(!window.claude){$("ferr").textContent="Automatic chord reading is not available in the standalone app yet. Please type the chords instead.";return}
   try{
     const sample=await window.claude.use("sample");
@@ -1110,7 +1111,69 @@ $("restoreFile").addEventListener("change",e=>{const f=e.target.files[0];if(f)re
 
 /* ---------- events ---------- */
 $("readBtn").addEventListener("click",readChords);
-$("fi").addEventListener("change",()=>{const f=$("fi").files[0];$("fname").textContent=f?("Selected: "+f.name):"Gallery, Files or camera photos all work"});
+
+/* ---------- PDF files: turned into a picture (all pages, top to bottom) so they zoom, share and work offline ---------- */
+const isPdf=f=>!!f&&(f.type==="application/pdf"||/\.pdf$/i.test(f.name||""));
+function loadPdfJs(){
+  if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+  return new Promise((res,rej)=>{
+    const sc=document.createElement("script");
+    sc.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    sc.onload=()=>{try{window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";res(window.pdfjsLib)}catch(e){rej(e)}};
+    sc.onerror=()=>rej(new Error("The PDF reader could not load. Connect to the internet once and try again."));
+    document.head.appendChild(sc);
+  });
+}
+async function pdfPageText(page){      // text of one page, one line per row
+  const tc=await page.getTextContent(),rows=new Map();
+  tc.items.forEach(it=>{
+    if(!it.str||!it.str.trim())return;
+    const y=Math.round(it.transform[5]/3);
+    if(!rows.has(y))rows.set(y,[]);rows.get(y).push(it);
+  });
+  return [...rows.entries()].sort((a,b)=>b[0]-a[0]).map(([,its])=>its.sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str.trim()).join("  ")).join("\n");
+}
+async function pdfToImage(file,lib){
+  lib=lib||await loadPdfJs();
+  const data=new Uint8Array(await file.arrayBuffer());
+  const pdf=await lib.getDocument({data,standardFontDataUrl:window.PDF_FONTS||"https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/"}).promise;
+  const n=Math.min(pdf.numPages,10),W=1000,pages=[],texts=[];let totalH=0;
+  for(let i=1;i<=n;i++){
+    const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),vp=page.getViewport({scale:W/v1.width});
+    const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:ctx,viewport:vp}).promise;
+    pages.push(c);totalH+=c.height;
+    try{texts.push(await pdfPageText(page))}catch(e){}
+  }
+  const k=totalH>14000?14000/totalH:1;
+  const out=document.createElement("canvas");out.width=Math.round(W*k);out.height=Math.round(totalH*k);
+  const o=out.getContext("2d");o.fillStyle="#fff";o.fillRect(0,0,out.width,out.height);
+  let y=0;pages.forEach(c=>{const h=Math.round(c.height*k);o.drawImage(c,0,y,out.width,h);y+=h});
+  const blob=await new Promise((r,j)=>out.toBlob(b=>b?r(b):j(new Error("Could not make a picture from the PDF")),"image/jpeg",0.82));
+  return {blob,pages:pdf.numPages,used:n,text:texts.join("\n\n").trim()};
+}
+let pdfCache=null;         // the converted PDF for the file currently chosen in the form
+async function prepareChosenPdf(){
+  const f=$("fi").files[0];if(!isPdf(f)){pdfCache=null;return null}
+  if(pdfCache&&pdfCache.file===f)return pdfCache;
+  const r=await pdfToImage(f);pdfCache={file:f,...r};return pdfCache;
+}
+$("fi").addEventListener("change",async()=>{
+  const f=$("fi").files[0];pdfCache=null;
+  if(!f){$("fname").textContent="Photos from the gallery or camera, or a PDF file";return}
+  if(!isPdf(f)){$("fname").textContent="Selected: "+f.name;return}
+  $("fname").textContent="Reading "+f.name+"…";
+  try{
+    const r=await prepareChosenPdf();
+    $("fname").textContent="PDF: "+f.name+" ("+r.pages+" page"+(r.pages===1?"":"s")+(r.pages>r.used?", first "+r.used+" used":"")+") will be saved as a picture";
+    if(!$("ft").value.trim())$("ft").value=f.name.replace(/\.pdf$/i,"").replace(/_+/g," ").trim();
+    // a PDF made on a computer has real text: use it for the chords box when it looks like a chord sheet
+    const chordTokens=(r.text.match(/\S+/g)||[]).filter(t=>CHORD_RE.test(t.replace(/^[(|]+|[)|,]+$/g,""))).length;
+    if(!$("fchords").value.trim()&&chordTokens>=4){$("fchords").value=r.text;$("ferr").textContent="Text from the PDF was put in the chords box. Please check it before saving."}
+  }catch(e){$("fname").textContent="Could not read that PDF";$("ferr").textContent=e.message||"Could not read that PDF"}
+});
+
 $("q").addEventListener("input",e=>{state.q=e.target.value;renderList()});
 $("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(b){state.lang=b.dataset.l;renderList()}});
 $("idx").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.disabled){const el=$("L-"+b.dataset.x);if(el)el.scrollIntoView({block:"start"})}});
@@ -1631,7 +1694,7 @@ $("rotBtn").addEventListener("click",async()=>{
 if(rotSupported()){$("rotBtn").hidden=false;rotLabel();if(rotPref()!=="auto")rotApply(rotPref())}
 
 /* ---------- app version (keep in step with VERSION in sw.js) ---------- */
-const APP_VERSION="28";
+const APP_VERSION="29";
 function showVersion(updateReady){
   const el=$("appVer");if(!el)return;
   el.innerHTML=`My Songbook &middot; <b>version ${APP_VERSION}</b>`+(updateReady?` &middot; <b>update ready: close and reopen the app</b>`:"");

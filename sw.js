@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever you change index.html so phones pick up the update.
-const VERSION = "songbook-v28";
+const VERSION = "songbook-v29";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png", "./icons/apple-touch-icon.png", "./install.html", "./icons/qr.png"];
 
 self.addEventListener("install", e => {
